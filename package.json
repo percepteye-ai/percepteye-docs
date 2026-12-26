@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
   },
   "devDependencies": {
+    "marked": "^18.4.4",
     "node-html-parser": "^9.0.7",
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2"

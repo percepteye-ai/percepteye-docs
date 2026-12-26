@@ -1,15 +1,15 @@
 // Builds the deployable site in dist/ from the one source file, index.html.
 //
-// index.html is the docs page exactly as exported from the Claude artifact.
-// Everything agents read (llms.txt, llms-full.txt, one Markdown file per
-// page, sitemap.xml) is generated from it here, on every deploy, so the
-// agent versions can never drift from what people see. To update the docs,
-// replace index.html with a fresh export and push.
+// index.html is edited here, in this repository. Everything agents read
+// (llms.txt, llms-full.txt, one Markdown file per page, sitemap.xml) is
+// generated from it on every deploy, so the agent versions can never drift
+// from what people see.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parse } from 'node-html-parser';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
+import { refreshPageData } from './page-data.mjs';
 
 const SITE = 'https://docs.percepteye.ai';
 const OUT = 'dist';
@@ -19,7 +19,9 @@ let html = readFileSync('index.html', 'utf8');
 // 1. Drop claude.ai's host wrapper if a fresh export still carries it.
 html = html.replace(/<!-- frame-runtime -->[\s\S]*?<!-- \/frame-runtime -->/, '');
 
-// 2. Page metadata, from the page's own data so it cannot disagree with it.
+// 2. The contents lists and the search text, read from the pages themselves,
+//    and then the page metadata.
+html = refreshPageData(html);
 const PAGES = JSON.parse(html.match(/const PAGES=(\[[^\n]*?\]);const SEARCH=/)[1]);
 const intro = PAGES.find((p) => p.id === 'introduction');
 if (!intro) throw new Error('index.html has no "introduction" page');
