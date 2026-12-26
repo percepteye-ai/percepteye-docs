@@ -1,0 +1,60 @@
+name: sdk-release
+
+# Opens a docs pull request when a new Agent Flywheel SDK version is on both
+# PyPI and npm. It reads the public registries, so it needs no secret and
+# nothing in the SDK repositories. Merging the pull request publishes it.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:        # tests and a dry run: no pull request is opened
+
+permissions:
+  contents: read
+
+concurrency: sdk-release-${{ github.event_name }}-${{ github.ref }}
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write         # to keep the schedule on, below
+      contents: write        # to push the branch
+      pull-requests: write   # to open the pull request
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_BODY: /tmp/body.md
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm test
+      - id: release
+        run: node scripts/sdk-release.mjs
+      - run: npm run build
+
+      - name: open the pull request
+        if: steps.release.outputs.version && github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          branch="sdk-$VERSION"
+          # One pull request per version, also after it is merged or closed.
+          if [ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[].number')" ]; then
+            echo "a pull request for $VERSION already exists"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "Agent Flywheel $VERSION" index.html
+          git push --force origin "$branch"
+          gh pr create --head "$branch" --title "Docs for Agent Flywheel $VERSION" --body-file "$PR_BODY"
+
+      - name: keep the schedule on
+        # GitHub switches off schedules in a public repository after 60 days
+        # without activity. Enabling the workflow again restarts that count.
+        if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sdk-release.yml/enable"
